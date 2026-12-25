@@ -8,11 +8,9 @@
 /* ================= CONFIGURATION ================= */
 
 const API = "https://api.tenrai.org/v1";
-
-// TMDB melalui backend lokal
 const TMDB_API = "/api/tmdb";
 
-const WATCH_REGION = "JP";
+const WATCH_REGION = "ID";
 const ITEMS_PER_PAGE = 20;
 
 
@@ -214,11 +212,25 @@ async function apiRequest(endpoint) {
 
 /* ================= TMDB REQUEST ================= */
 
-// Tidak ada token di frontend.
-// Backend membaca token dari file .env.
+// Semua request TMDB melewati backend Vercel.
+// Token TMDB hanya disimpan di environment variable server.
 
 async function tmdbRequest(endpoint) {
-    const url = TMDB_API + endpoint;
+    const parsedURL = new URL(
+        endpoint,
+        window.location.origin
+    );
+
+    const path = parsedURL.pathname.replace(/^\/+/, "");
+
+    const params = new URLSearchParams();
+    params.set("path", path);
+
+    parsedURL.searchParams.forEach((value, key) => {
+        params.set(key, value);
+    });
+
+    const url = `${TMDB_API}?${params.toString()}`;
 
     if (tmdbCache.has(url)) {
         return tmdbCache.get(url);
@@ -231,21 +243,15 @@ async function tmdbRequest(endpoint) {
         }
     });
 
-    if (!response.ok) {
-        let message = `TMDB API error: ${response.status}`;
-
-        try {
-            const errorData = await response.json();
-
-            if (errorData.status_message) {
-                message = errorData.status_message;
-            }
-        } catch {}
-
-        throw new Error(message);
-    }
-
     const result = await response.json();
+
+    if (!response.ok || result.success === false) {
+        throw new Error(
+            result.status_message ||
+            result.error ||
+            `TMDB API error: ${response.status}`
+        );
+    }
 
     tmdbCache.set(url, result);
 
@@ -1190,86 +1196,37 @@ async function openDetail(id, type) {
 
         if (type === "anime") {
             info = `
-                <p>
-                    ⭐ Score:
-                    ${escapeHTML(item.score ?? "N/A")}
-                </p>
-
-                <p>
-                    📺 Episodes:
-                    ${escapeHTML(item.episodes ?? "Unknown")}
-                </p>
-
-                <p>
-                    🎬 Type:
-                    ${escapeHTML(item.type || "Unknown")}
-                </p>
-
-                <p>
-                    📅 Status:
-                    ${escapeHTML(item.status || "Unknown")}
-                </p>
-
-                <p>
-                    🏢 Studio:
-                    ${escapeHTML(
-                        (item.studios || [])
-                            .map(studio => studio.name)
-                            .join(", ") || "Unknown"
-                    )}
-                </p>
-
-                <p>
-                    ♥ Favorites:
-                    ${escapeHTML(formatNumber(item.favorites))}
-                </p>
+                <p>⭐ Score: ${escapeHTML(item.score ?? "N/A")}</p>
+                <p>📺 Episodes: ${escapeHTML(item.episodes ?? "Unknown")}</p>
+                <p>🎬 Type: ${escapeHTML(item.type || "Unknown")}</p>
+                <p>📅 Status: ${escapeHTML(item.status || "Unknown")}</p>
+                <p>🏢 Studio: ${escapeHTML(
+                    (item.studios || [])
+                        .map(studio => studio.name)
+                        .join(", ") || "Unknown"
+                )}</p>
+                <p>♥ Favorites: ${escapeHTML(formatNumber(item.favorites))}</p>
             `;
 
             about = item.synopsis || "No synopsis available.";
 
         } else if (type === "manga") {
             info = `
-                <p>
-                    ⭐ Score:
-                    ${escapeHTML(item.score ?? "N/A")}
-                </p>
-
-                <p>
-                    📖 Chapters:
-                    ${escapeHTML(item.chapters ?? "Unknown")}
-                </p>
-
-                <p>
-                    📚 Volumes:
-                    ${escapeHTML(item.volumes ?? "Unknown")}
-                </p>
-
-                <p>
-                    📅 Status:
-                    ${escapeHTML(item.status || "Unknown")}
-                </p>
-
-                <p>
-                    ♥ Favorites:
-                    ${escapeHTML(formatNumber(item.favorites))}
-                </p>
+                <p>⭐ Score: ${escapeHTML(item.score ?? "N/A")}</p>
+                <p>📖 Chapters: ${escapeHTML(item.chapters ?? "Unknown")}</p>
+                <p>📚 Volumes: ${escapeHTML(item.volumes ?? "Unknown")}</p>
+                <p>📅 Status: ${escapeHTML(item.status || "Unknown")}</p>
+                <p>♥ Favorites: ${escapeHTML(formatNumber(item.favorites))}</p>
             `;
 
             about = item.synopsis || "No synopsis available.";
 
         } else {
             info = `
-                <p>
-                    ♥ Favorites:
-                    ${escapeHTML(formatNumber(item.favorites))}
-                </p>
-
-                <p>
-                    🏷️ Nicknames:
-                    ${escapeHTML(
-                        (item.nicknames || []).join(", ") || "-"
-                    )}
-                </p>
+                <p>♥ Favorites: ${escapeHTML(formatNumber(item.favorites))}</p>
+                <p>🏷️ Nicknames: ${escapeHTML(
+                    (item.nicknames || []).join(", ") || "-"
+                )}</p>
             `;
 
             about = item.about || "No biography available.";
